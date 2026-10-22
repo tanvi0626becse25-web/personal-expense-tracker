@@ -9,9 +9,8 @@ import {
   updateTransaction,
   deleteTransaction,
   getCurrentUser,
-  seedSampleDataIfEmpty,
 } from '../utils/storage.js'
-import { filterTransactions, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../utils/calculations.js'
+import { filterAndSortTransactions, EXPENSE_CATEGORIES, INCOME_CATEGORIES, calculateTotals, formatCurrency } from '../utils/calculations.js'
 import { exportTransactionsToCSV } from '../utils/csvExport.js'
 
 const allCategories = [...new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES])]
@@ -26,7 +25,11 @@ function Transactions() {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
-  const [dateFilter, setDateFilter] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [minAmount, setMinAmount] = useState('')
+  const [maxAmount, setMaxAmount] = useState('')
+  const [sort, setSort] = useState('newest')
 
   useEffect(() => {
     const currentUser = getCurrentUser()
@@ -35,7 +38,6 @@ function Transactions() {
       return
     }
     setUser(currentUser)
-    seedSampleDataIfEmpty()
     setTransactions(getTransactions())
   }, [navigate])
 
@@ -68,12 +70,30 @@ function Transactions() {
     setEditingTransaction(null)
   }
 
-  const filtered = filterTransactions(transactions, {
+  const filtered = filterAndSortTransactions(transactions, {
     search,
     type: typeFilter,
     category: categoryFilter,
-    date: dateFilter,
+    startDate,
+    endDate,
+    minAmount,
+    maxAmount,
+    sort,
   })
+  const filteredTotals = calculateTotals(filtered)
+  const categories = [...new Set([...allCategories, ...transactions.map((item) => item.category).filter(Boolean)])]
+  const hasFilters = search || typeFilter !== 'all' || categoryFilter !== 'all' || startDate || endDate || minAmount !== '' || maxAmount !== '' || sort !== 'newest'
+
+  function clearFilters() {
+    setSearch('')
+    setTypeFilter('all')
+    setCategoryFilter('all')
+    setStartDate('')
+    setEndDate('')
+    setMinAmount('')
+    setMaxAmount('')
+    setSort('newest')
+  }
 
   function handleExport() {
     exportTransactionsToCSV(filtered, 'ledgerly-transactions.csv')
@@ -99,7 +119,7 @@ function Transactions() {
             <input
               type="text"
               className="toolbar-search"
-              placeholder="Search by note or category"
+              placeholder="Search title or description"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -110,23 +130,33 @@ function Transactions() {
             </select>
             <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
               <option value="all">All categories</option>
-              {allCategories.map((c) => (
+              {categories.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
-            <input
-              type="date"
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-            />
+            <label className="filter-field"><span>From</span><input aria-label="Start date" type="date" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} /></label>
+            <label className="filter-field"><span>To</span><input aria-label="End date" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} /></label>
+            <label className="filter-field"><span>Min ₹</span><input aria-label="Minimum amount" type="number" min="0" step="0.01" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} /></label>
+            <label className="filter-field"><span>Max ₹</span><input aria-label="Maximum amount" type="number" min="0" step="0.01" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} /></label>
+            <select aria-label="Sort transactions" value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+              <option value="highest">Highest amount</option><option value="lowest">Lowest amount</option>
+            </select>
           </div>
           <div className="toolbar-actions">
+            {hasFilters && <button className="btn btn-outline btn-sm" onClick={clearFilters}>Clear filters</button>}
             <button className="btn btn-outline btn-sm" onClick={handleExport}>
               Export CSV
             </button>
           </div>
         </div>
 
+        <div className="filtered-summary" aria-live="polite">
+          <strong>{filtered.length} matching transaction{filtered.length === 1 ? '' : 's'}</strong>
+          <span>Income {formatCurrency(filteredTotals.income)}</span>
+          <span>Expenses {formatCurrency(filteredTotals.expenses)}</span>
+          <span>Net {formatCurrency(filteredTotals.balance)}</span>
+        </div>
         <TransactionTable
           transactions={filtered}
           onEdit={handleEdit}

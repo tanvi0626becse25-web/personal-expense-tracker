@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react'
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../utils/calculations.js'
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, formatLocalDate } from '../utils/calculations.js'
 
 const emptyForm = {
   type: 'expense',
   amount: '',
   category: '',
-  date: new Date().toISOString().slice(0, 10),
+  date: formatLocalDate(),
   note: '',
 }
 
 // One form is reused for both "Add transaction" and "Edit transaction".
 // If `editingTransaction` is passed in, the fields are pre-filled with its values.
-function TransactionForm({ editingTransaction, onSave, onCancel }) {
-  const [form, setForm] = useState(emptyForm)
+function TransactionForm({ editingTransaction, initialDate, onSave, onCancel }) {
+  const [form, setForm] = useState(() => ({ ...emptyForm, date: initialDate || emptyForm.date }))
   const [errors, setErrors] = useState({})
 
   useEffect(() => {
@@ -25,9 +25,9 @@ function TransactionForm({ editingTransaction, onSave, onCancel }) {
         note: editingTransaction.note || '',
       })
     } else {
-      setForm(emptyForm)
+      setForm({ ...emptyForm, date: initialDate || emptyForm.date })
     }
-  }, [editingTransaction])
+  }, [editingTransaction, initialDate])
 
   const categories = form.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
 
@@ -87,7 +87,7 @@ function TransactionForm({ editingTransaction, onSave, onCancel }) {
               id="amount"
               type="number"
               min="0"
-              step="1"
+              step="0.01"
               value={form.amount}
               onChange={(e) => handleChange('amount', e.target.value)}
               placeholder="e.g. 1500"

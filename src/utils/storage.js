@@ -5,12 +5,92 @@ const TRANSACTIONS_KEY = 'expenseTracker_transactions'
 const BUDGET_KEY = 'expenseTracker_budget'
 const USERS_KEY = 'expenseTracker_users'
 const SESSION_KEY = 'expenseTracker_session'
+const SUBSCRIPTIONS_KEY = 'ledgerly_subscriptions'
+const NOTIFICATIONS_KEY = 'ledgerly_notifications'
 
-// ---------- Transactions ----------
+function readJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function createId() {
+  return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function announceToast(message, tone = 'success') {
+  window.dispatchEvent(new CustomEvent('ledgerly:toast', { detail: { message, tone } }))
+}
+
+export function getNotifications() {
+  const value = readJSON(NOTIFICATIONS_KEY, [])
+  return Array.isArray(value) ? value.filter((item) =>
+    item &&
+    typeof item === 'object' &&
+    (typeof item.id === 'string' || typeof item.id === 'number') &&
+    typeof item.title === 'string' &&
+    typeof item.message === 'string'
+  ) : []
+}
+
+export function saveNotifications(notifications) {
+  localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(notifications))
+  window.dispatchEvent(new Event('ledgerly:notifications'))
+}
+
+export function addNotification({ title, message, kind = 'activity', dedupeKey = null }) {
+  const notifications = getNotifications()
+  if (dedupeKey && notifications.some((item) => item.dedupeKey === dedupeKey)) return notifications
+  const updated = [{
+    id: createId(),
+    title,
+    message,
+    kind,
+    dedupeKey,
+    createdAt: new Date().toISOString(),
+    read: false,
+  }, ...notifications].slice(0, 100)
+  saveNotifications(updated)
+  return updated
+}
+
+export function updateNotification(id, changes) {
+  const notifications = getNotifications().map((item) => item.id === id ? { ...item, ...changes } : item)
+  saveNotifications(notifications)
+  return notifications
+}
+
+export function markAllNotificationsRead() {
+  const notifications = getNotifications().map((item) => ({ ...item, read: true }))
+  saveNotifications(notifications)
+  return notifications
+}
+
+export function dismissNotification(id) {
+  const notifications = getNotifications().filter((item) => item.id !== id)
+  saveNotifications(notifications)
+  return notifications
+}
 
 export function getTransactions() {
-  const raw = localStorage.getItem(TRANSACTIONS_KEY)
-  return raw ? JSON.parse(raw) : []
+  const value = readJSON(TRANSACTIONS_KEY, [])
+  return Array.isArray(value) ? value.filter((item) =>
+    item &&
+    typeof item === 'object' &&
+    (item.type === 'income' || item.type === 'expense') &&
+    Number.isFinite(Number(item.amount)) &&
+    Number(item.amount) >= 0 &&
+    typeof item.date === 'string' &&
+    typeof item.category === 'string'
+  ).map((item) => ({
+    ...item,
+    amount: Number(item.amount),
+    note: typeof item.note === 'string' ? item.note : '',
+    title: typeof item.title === 'string' ? item.title : '',
+  })) : []
 }
 
 export function saveTransactions(transactions) {
@@ -21,10 +101,17 @@ export function addTransaction(transaction) {
   const transactions = getTransactions()
   const newTransaction = {
     ...transaction,
-    id: Date.now(), // simple unique id, good enough for a localStorage-based demo
+    id: createId(),
   }
   const updated = [newTransaction, ...transactions]
   saveTransactions(updated)
+  addNotification({
+    title: 'Transaction added',
+    message: `${newTransaction.type === 'income' ? 'Income' : 'Expense'} · ${newTransaction.category} · ${newTransaction.note || 'No description'}`,
+    kind: 'transaction',
+  })
+  announceToast('Transaction added.')
+  refreshSystemNotifications(updated, getBudget(), getSubscriptions())
   return updated
 }
 
@@ -34,13 +121,30 @@ export function updateTransaction(id, updatedFields) {
     t.id === id ? { ...t, ...updatedFields } : t
   )
   saveTransactions(updated)
+  addNotification({
+    title: 'Transaction updated',
+    message: `${updatedFields.type === 'income' ? 'Income' : 'Expense'} · ${updatedFields.category} · ${updatedFields.note || 'No description'}`,
+    kind: 'transaction',
+  })
+  announceToast('Transaction updated.')
+  refreshSystemNotifications(updated, getBudget(), getSubscriptions())
   return updated
 }
 
 export function deleteTransaction(id) {
   const transactions = getTransactions()
+  const removed = transactions.find((t) => t.id === id)
   const updated = transactions.filter((t) => t.id !== id)
   saveTransactions(updated)
+  if (removed) {
+    addNotification({
+      title: 'Transaction deleted',
+      message: `${removed.type === 'income' ? 'Income' : 'Expense'} · ${removed.category} · ${removed.note || 'No description'}`,
+      kind: 'transaction',
+    })
+    announceToast('Transaction deleted.')
+  }
+  refreshSystemNotifications(updated, getBudget(), getSubscriptions())
   return updated
 }
 
@@ -61,30 +165,166 @@ const DEFAULT_BUDGET = {
 }
 
 export function getBudget() {
-  const raw = localStorage.getItem(BUDGET_KEY)
-  return raw ? JSON.parse(raw) : DEFAULT_BUDGET
+  const value = readJSON(BUDGET_KEY, DEFAULT_BUDGET)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return DEFAULT_BUDGET
+  const categoryValues = value.categoryBudgets && typeof value.categoryBudgets === 'object' && !Array.isArray(value.categoryBudgets)
+    ? value.categoryBudgets
+    : {}
+  const categoryBudgets = { ...DEFAULT_BUDGET.categoryBudgets }
+  Object.entries(categoryValues).forEach(([category, amount]) => {
+    const parsed = Number(amount)
+    if (Number.isFinite(parsed) && parsed >= 0) categoryBudgets[category] = parsed
+  })
+  const totalBudget = Number(value.totalBudget)
+  return {
+    totalBudget: Number.isFinite(totalBudget) && totalBudget >= 0 ? totalBudget : DEFAULT_BUDGET.totalBudget,
+    categoryBudgets,
+  }
 }
 
 export function saveBudget(budget) {
   localStorage.setItem(BUDGET_KEY, JSON.stringify(budget))
+  refreshSystemNotifications(getTransactions(), budget, getSubscriptions())
+}
+
+export function getSubscriptions() {
+  const value = readJSON(SUBSCRIPTIONS_KEY, [])
+  return Array.isArray(value) ? value.filter((item) =>
+    item &&
+    typeof item === 'object' &&
+    (typeof item.id === 'string' || typeof item.id === 'number') &&
+    typeof item.name === 'string' &&
+    typeof item.category === 'string' &&
+    Number.isFinite(Number(item.amount)) &&
+    Number(item.amount) > 0 &&
+    ['weekly', 'monthly', 'yearly'].includes(item.frequency) &&
+    typeof item.nextPaymentDate === 'string'
+  ).map((item) => ({ ...item, amount: Number(item.amount), notes: typeof item.notes === 'string' ? item.notes : '' })) : []
+}
+
+export function saveSubscriptions(subscriptions) {
+  localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify(subscriptions))
+  refreshSystemNotifications(getTransactions(), getBudget(), subscriptions)
+  window.dispatchEvent(new Event('ledgerly:subscriptions'))
+}
+
+export function addSubscription(subscription) {
+  const updated = [{ ...subscription, id: createId(), createdAt: new Date().toISOString() }, ...getSubscriptions()]
+  saveSubscriptions(updated)
+  announceToast('Subscription saved.')
+  return updated
+}
+
+export function updateSubscription(id, changes) {
+  const updated = getSubscriptions().map((item) => item.id === id ? { ...item, ...changes } : item)
+  saveSubscriptions(updated)
+  announceToast('Subscription updated.')
+  return updated
+}
+
+export function deleteSubscription(id) {
+  const updated = getSubscriptions().filter((item) => item.id !== id)
+  saveSubscriptions(updated)
+  announceToast('Subscription deleted.')
+  return updated
+}
+
+function localDateString(date = new Date()) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export function refreshSystemNotifications(transactions = getTransactions(), budget = getBudget(), subscriptions = getSubscriptions()) {
+  const now = new Date()
+  const monthKey = localDateString(now).slice(0, 7)
+  const monthTransactions = transactions.filter((item) => item.date?.slice(0, 7) === monthKey && item.type === 'expense')
+  const spend = monthTransactions.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+  const allNotifications = getNotifications()
+  const validRenewalKeys = new Set()
+  const validBudgetKeys = new Set()
+  const generated = []
+
+  if (Number(budget.totalBudget) > 0 && spend >= Number(budget.totalBudget) * 0.8) {
+    const state = spend >= Number(budget.totalBudget) ? 'exceeded' : 'threshold'
+    const key = `budget:${monthKey}:total:${state}`
+    validBudgetKeys.add(key)
+    generated.push({
+      title: state === 'exceeded' ? 'Monthly budget exceeded' : 'Budget threshold reached',
+      message: `You've used ${Math.round((spend / Number(budget.totalBudget)) * 100)}% of your monthly spending budget.`,
+      kind: 'budget',
+      dedupeKey: key,
+    })
+  }
+
+  Object.entries(budget.categoryBudgets || {}).forEach(([category, limit]) => {
+    const categorySpend = monthTransactions
+      .filter((item) => item.category === category)
+      .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    if (Number(limit) <= 0 || categorySpend < Number(limit) * 0.8) return
+    const state = categorySpend >= Number(limit) ? 'exceeded' : 'threshold'
+    const key = `budget:${monthKey}:${category}:${state}`
+    validBudgetKeys.add(key)
+    generated.push({
+      title: state === 'exceeded' ? `${category} budget exceeded` : `${category} budget nearly reached`,
+      message: `${category} spending is ${Math.round((categorySpend / Number(limit)) * 100)}% of its monthly limit.`,
+      kind: 'budget',
+      dedupeKey: key,
+    })
+  })
+
+  subscriptions.forEach((subscription) => {
+    if (!subscription.nextPaymentDate || !subscription.id) return
+    const days = Math.ceil((new Date(`${subscription.nextPaymentDate}T00:00:00`) - new Date(`${localDateString(now)}T00:00:00`)) / 86400000)
+    if (days < 0 || days > 3) return
+    const key = `renewal:${subscription.id}:${subscription.nextPaymentDate}`
+    validRenewalKeys.add(key)
+    generated.push({
+      title: 'Subscription renewal approaching',
+      message: `${subscription.name} is due ${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}.`,
+      kind: 'renewal',
+      dedupeKey: key,
+    })
+  })
+
+  let result = allNotifications.filter((item) => {
+    if (item.kind === 'renewal' && item.dedupeKey) return validRenewalKeys.has(item.dedupeKey)
+    if (item.kind === 'budget' && item.dedupeKey?.startsWith(`budget:${monthKey}:`)) return validBudgetKeys.has(item.dedupeKey)
+    return true
+  })
+
+  generated.forEach((item) => {
+    if (!result.some((existing) => existing.dedupeKey === item.dedupeKey)) {
+      result.unshift({ ...item, id: createId(), createdAt: now.toISOString(), read: false })
+    }
+  })
+  if (result.length !== allNotifications.length || result.some((item, index) => item.id !== allNotifications[index]?.id)) {
+    saveNotifications(result.slice(0, 100))
+  }
+  return result
 }
 
 // ---------- Auth (frontend-only for Version 1) ----------
 // Frontend-only login for the first version.
 export function registerUser({ fullName, email, password }) {
-  const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]')
+  const storedUsers = readJSON(USERS_KEY, [])
+  const users = Array.isArray(storedUsers) ? storedUsers.filter((user) => user && typeof user.email === 'string') : []
   const exists = users.some((u) => u.email.toLowerCase() === email.toLowerCase())
   if (exists) {
     return { success: false, message: 'An account with this email already exists.' }
   }
-  const newUser = { id: Date.now(), fullName, email, password }
+  const newUser = { id: createId(), fullName, email, password }
   users.push(newUser)
   localStorage.setItem(USERS_KEY, JSON.stringify(users))
   return { success: true, user: newUser }
 }
 
 export function loginUser({ email, password }) {
-  const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]')
+  const storedUsers = readJSON(USERS_KEY, [])
+  const users = Array.isArray(storedUsers) ? storedUsers.filter((user) =>
+    user && typeof user.email === 'string' && typeof user.password === 'string'
+  ) : []
   const user = users.find(
     (u) => u.email.toLowerCase() === email.toLowerCase() && u.password === password
   )
@@ -103,43 +343,10 @@ export function logoutUser() {
 }
 
 export function getCurrentUser() {
-  const raw = localStorage.getItem(SESSION_KEY)
-  return raw ? JSON.parse(raw) : null
+  return readJSON(SESSION_KEY, null)
 }
 
 // ---------- Sample data ----------
 // Runs once, only if no transactions exist yet, so the dashboard is
 // never empty during a demo - and never overwrites real user data.
 
-export function seedSampleDataIfEmpty() {
-  const existing = getTransactions()
-  if (existing.length > 0) return
-
-  const today = new Date()
-  const daysAgo = (n) => {
-    const d = new Date(today)
-    d.setDate(d.getDate() - n)
-    return d.toISOString().slice(0, 10)
-  }
-
-  const sample = [
-    { type: 'income', amount: 45000, category: 'Salary', date: daysAgo(28), note: 'September salary' },
-    { type: 'income', amount: 6000, category: 'Freelance', date: daysAgo(20), note: 'Logo design project' },
-    { type: 'expense', amount: 1200, category: 'Food', date: daysAgo(2), note: 'Groceries' },
-    { type: 'expense', amount: 450, category: 'Food', date: daysAgo(5), note: 'Dinner with friends' },
-    { type: 'expense', amount: 800, category: 'Transport', date: daysAgo(6), note: 'Cab rides' },
-    { type: 'expense', amount: 2200, category: 'Shopping', date: daysAgo(9), note: 'New shoes' },
-    { type: 'expense', amount: 6200, category: 'Bills', date: daysAgo(11), note: 'Electricity + WiFi' },
-    { type: 'expense', amount: 599, category: 'Entertainment', date: daysAgo(13), note: 'Streaming subscription' },
-    { type: 'expense', amount: 1500, category: 'Education', date: daysAgo(15), note: 'Online course' },
-    { type: 'expense', amount: 900, category: 'Health', date: daysAgo(17), note: 'Pharmacy' },
-    { type: 'expense', amount: 350, category: 'Other', date: daysAgo(18), note: 'Miscellaneous' },
-    { type: 'expense', amount: 1100, category: 'Food', date: daysAgo(22), note: 'Weekly groceries' },
-    { type: 'expense', amount: 2800, category: 'Shopping', date: daysAgo(24), note: 'Festive shopping' },
-    { type: 'income', amount: 2000, category: 'Pocket Money', date: daysAgo(26), note: 'From family' },
-    { type: 'expense', amount: 650, category: 'Transport', date: daysAgo(30), note: 'Fuel' },
-  ]
-
-  const withIds = sample.map((t, index) => ({ ...t, id: Date.now() + index }))
-  saveTransactions(withIds)
-}

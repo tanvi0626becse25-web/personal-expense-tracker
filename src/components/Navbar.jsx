@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useState } from 'react'
+import ThemeToggle from './ThemeToggle.jsx'
 
 // Public-facing navbar shown on Home / About / Login / Register.
 // "active" link is highlighted based on the current route (useLocation).
@@ -33,6 +34,7 @@ function Navbar() {
         </ul>
 
         <div className="nav-cta">
+          <ThemeToggle className="theme-toggle-nav" />
           <Link to="/login" className="btn btn-outline btn-sm">Log in</Link>
           <Link to="/register" className="btn btn-primary btn-sm">Get started</Link>
         </div>

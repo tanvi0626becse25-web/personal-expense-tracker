@@ -9,13 +9,13 @@ import {
   addTransaction,
   getCurrentUser,
   getBudget,
-  seedSampleDataIfEmpty,
 } from '../utils/storage.js'
 import {
   calculateTotals,
   calculateCategoryTotals,
   getRecentTransactions,
   formatCurrency,
+  formatLocalDate,
 } from '../utils/calculations.js'
 
 function Dashboard() {
@@ -34,7 +34,6 @@ function Dashboard() {
       return
     }
     setUser(currentUser)
-    seedSampleDataIfEmpty()
     setTransactions(getTransactions())
     setBudget(getBudget())
   }, [navigate])
@@ -46,6 +45,8 @@ function Dashboard() {
   }
 
   const totals = calculateTotals(transactions)
+  const currentMonth = formatLocalDate().slice(0, 7)
+  const currentMonthLabel = new Date(`${currentMonth}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   const expenseCategoryTotals = calculateCategoryTotals(transactions, 'expense')
   const recent = getRecentTransactions(transactions, 6)
 
@@ -53,7 +54,9 @@ function Dashboard() {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
 
-  const totalSpent = totals.expenses
+  const totalSpent = transactions
+    .filter((transaction) => transaction.type === 'expense' && transaction.date?.slice(0, 7) === currentMonth)
+    .reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
   const isOverTotalBudget = totalSpent > budget.totalBudget
 
   return (
@@ -63,12 +66,12 @@ function Dashboard() {
       <main className="app-main">
         <div className="app-header dashboard-header">
           <div>
-            <div className="eyebrow">Personal overview · September</div>
+            <div className="eyebrow">Personal overview · {currentMonthLabel}</div>
             <h1>Good morning, {user?.fullName?.split(' ')[0] || 'there'}.</h1>
             <p className="sub">Here’s a quick look at your money this month.</p>
           </div>
           <div className="header-actions">
-            <span className="date-chip">September 2026 ▾</span>
+            <span className="date-chip">{currentMonthLabel}</span>
             <button className="btn btn-primary" onClick={() => setShowForm(true)}>+ Add transaction</button>
           </div>
         </div>

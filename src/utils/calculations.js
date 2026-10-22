@@ -21,7 +21,8 @@ export function formatCurrency(amount) {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(amount || 0)
 }
 
@@ -54,10 +55,12 @@ export function calculateCategoryTotals(transactions, type = 'expense') {
 
 export function filterTransactions(transactions, { search = '', type = 'all', category = 'all', date = '' } = {}) {
   return transactions.filter((t) => {
+    const query = search.trim().toLowerCase()
     const matchesSearch =
-      search.trim() === '' ||
-      t.note?.toLowerCase().includes(search.toLowerCase()) ||
-      t.category.toLowerCase().includes(search.toLowerCase())
+      query === '' ||
+      (t.title || '').toLowerCase().includes(query) ||
+      (t.note || '').toLowerCase().includes(query) ||
+      (t.category || '').toLowerCase().includes(query)
 
     const matchesType = type === 'all' || t.type === type
     const matchesCategory = category === 'all' || t.category === category
@@ -65,6 +68,46 @@ export function filterTransactions(transactions, { search = '', type = 'all', ca
 
     return matchesSearch && matchesType && matchesCategory && matchesDate
   })
+}
+
+export function filterAndSortTransactions(transactions, filters = {}) {
+  const {
+    search = '',
+    type = 'all',
+    category = 'all',
+    startDate = '',
+    endDate = '',
+    minAmount = '',
+    maxAmount = '',
+    sort = 'newest',
+  } = filters
+  const query = search.trim().toLowerCase()
+  const filtered = transactions.filter((transaction) => {
+    const amount = Number(transaction.amount) || 0
+    const matchesQuery = !query ||
+      (transaction.note || '').toLowerCase().includes(query) ||
+      (transaction.category || '').toLowerCase().includes(query)
+    return matchesQuery &&
+      (type === 'all' || transaction.type === type) &&
+      (category === 'all' || transaction.category === category) &&
+      (!startDate || transaction.date >= startDate) &&
+      (!endDate || transaction.date <= endDate) &&
+      (minAmount === '' || amount >= Number(minAmount)) &&
+      (maxAmount === '' || amount <= Number(maxAmount))
+  })
+  return filtered.sort((a, b) => {
+    if (sort === 'oldest') return a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id))
+    if (sort === 'highest') return Number(b.amount) - Number(a.amount)
+    if (sort === 'lowest') return Number(a.amount) - Number(b.amount)
+    return b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id))
+  })
+}
+
+export function formatLocalDate(date = new Date()) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 // Groups transactions by month (YYYY-MM) and returns income/expense per month,

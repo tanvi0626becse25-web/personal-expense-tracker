@@ -7,7 +7,6 @@ import {
   getCurrentUser,
   getBudget,
   saveBudget,
-  seedSampleDataIfEmpty,
 } from '../utils/storage.js'
 import {
   calculateTotals,
@@ -15,6 +14,7 @@ import {
   getMonthlyBreakdown,
   formatMonthLabel,
   formatCurrency,
+  formatLocalDate,
   EXPENSE_CATEGORIES,
 } from '../utils/calculations.js'
 
@@ -32,13 +32,18 @@ function Analytics() {
       return
     }
     setUser(currentUser)
-    seedSampleDataIfEmpty()
     setTransactions(getTransactions())
     setBudget(getBudget())
   }, [navigate])
 
   const totals = calculateTotals(transactions)
   const expenseCategoryTotals = calculateCategoryTotals(transactions, 'expense')
+  const currentMonth = formatLocalDate().slice(0, 7)
+  const currentMonthTransactions = transactions.filter((transaction) =>
+    transaction.date?.slice(0, 7) === currentMonth && transaction.type === 'expense'
+  )
+  const currentMonthSpend = currentMonthTransactions.reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0)
+  const currentMonthCategoryTotals = calculateCategoryTotals(currentMonthTransactions, 'expense')
   const monthly = getMonthlyBreakdown(transactions)
   const maxMonthlyValue = Math.max(1, ...monthly.map((m) => Math.max(m.income, m.expenses)))
 
@@ -178,10 +183,10 @@ function Analytics() {
             <div className="panel">
               <div className="panel-head">
                 <h3>Overall monthly budget</h3>
-                {totals.expenses > budget.totalBudget && <span className="over-budget-tag">Over budget</span>}
+                {currentMonthSpend > budget.totalBudget && <span className="over-budget-tag">Over budget</span>}
               </div>
               <div className="budget-total-bar">
-                <BudgetCard category="Total spending" budget={budget.totalBudget} spent={totals.expenses} />
+                <BudgetCard category="Total spending" budget={budget.totalBudget} spent={currentMonthSpend} />
               </div>
               <div className="field" style={{ maxWidth: 240 }}>
                 <label htmlFor="totalBudget">Set total monthly budget (₹)</label>
@@ -204,7 +209,7 @@ function Analytics() {
                   <BudgetCard
                     category={category}
                     budget={budget.categoryBudgets[category] || 0}
-                    spent={expenseCategoryTotals[category] || 0}
+                    spent={currentMonthCategoryTotals[category] || 0}
                   />
                   <div className="budget-edit-row">
                     <label htmlFor={`budget-${category}`}>{category} budget (₹)</label>
