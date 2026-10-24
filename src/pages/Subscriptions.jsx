@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import AppTopbar from '../components/AppTopbar.jsx'
 import { addSubscription, deleteSubscription, getCurrentUser, getSubscriptions, updateSubscription } from '../utils/storage.js'
 import { EXPENSE_CATEGORIES, formatCurrency, formatLocalDate } from '../utils/calculations.js'
 
@@ -111,6 +112,7 @@ function Subscriptions() {
     <div className="app-shell">
       <Sidebar user={user} />
       <main className="app-main">
+        <AppTopbar />
         <div className="app-header">
           <div><h1>Subscriptions</h1><p className="sub">Keep recurring costs and upcoming renewals in view. Payments are not processed here.</p></div>
           <button className="btn btn-primary" onClick={() => setShowForm(true)}>+ Add subscription</button>

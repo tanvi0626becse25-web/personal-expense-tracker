@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import AppTopbar from '../components/AppTopbar.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
 import { addTransaction, getCurrentUser, getTransactions } from '../utils/storage.js'
 import { calculateTotals, formatCurrency, formatLocalDate } from '../utils/calculations.js'
@@ -69,6 +70,7 @@ function Calendar() {
     <div className="app-shell">
       <Sidebar user={user} />
       <main className="app-main">
+        <AppTopbar />
         <div className="app-header">
           <div><h1>Expense calendar</h1><p className="sub">Browse income and expenses by day.</p></div>
           <button className="btn btn-primary" onClick={() => setShowForm(true)}>+ Add for {selectedDate}</button>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import AppTopbar from '../components/AppTopbar.jsx'
 import StatCard from '../components/StatCard.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
 import BudgetCard from '../components/BudgetCard.jsx'
@@ -38,6 +39,13 @@ function Dashboard() {
     setBudget(getBudget())
   }, [navigate])
 
+  // Refresh the greeting when the profile is edited from the sidebar.
+  useEffect(() => {
+    const sync = () => setUser(getCurrentUser())
+    window.addEventListener('ledgerly:profile', sync)
+    return () => window.removeEventListener('ledgerly:profile', sync)
+  }, [])
+
   function handleAddTransaction(transactionData) {
     const updated = addTransaction(transactionData)
     setTransactions(updated)
@@ -64,6 +72,7 @@ function Dashboard() {
       <Sidebar user={user} />
 
       <main className="app-main">
+        <AppTopbar />
         <div className="app-header dashboard-header">
           <div>
             <div className="eyebrow">Personal overview · {currentMonthLabel}</div>

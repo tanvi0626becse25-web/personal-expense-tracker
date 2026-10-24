@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import AppTopbar from '../components/AppTopbar.jsx'
 import BudgetCard from '../components/BudgetCard.jsx'
 import {
   getTransactions,
@@ -69,6 +70,7 @@ function Analytics() {
       <Sidebar user={user} />
 
       <main className="app-main">
+        <AppTopbar />
         <div className="app-header">
           <div>
             <h1>Analytics &amp; budget</h1>

@@ -9,7 +9,6 @@ import Transactions from './pages/Transactions.jsx'
 import Analytics from './pages/Analytics.jsx'
 import Calendar from './pages/Calendar.jsx'
 import Subscriptions from './pages/Subscriptions.jsx'
-import Comparison from './pages/Comparison.jsx'
 import SplitCalculator from './pages/SplitCalculator.jsx'
 
 // App.jsx only wires up routes. Each route renders one page component.
@@ -28,7 +27,6 @@ function App() {
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/subscriptions" element={<Subscriptions />} />
-        <Route path="/comparison" element={<Comparison />} />
         <Route path="/split" element={<SplitCalculator />} />
         <Route path="*" element={<Home />} />
       </Routes>

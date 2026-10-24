@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import AppTopbar from '../components/AppTopbar.jsx'
 import TransactionForm from '../components/TransactionForm.jsx'
 import TransactionTable from '../components/TransactionTable.jsx'
 import {
@@ -104,6 +105,7 @@ function Transactions() {
       <Sidebar user={user} />
 
       <main className="app-main">
+        <AppTopbar />
         <div className="app-header">
           <div>
             <h1>Transactions</h1>

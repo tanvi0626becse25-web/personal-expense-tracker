@@ -333,9 +333,36 @@ export function loginUser({ email, password }) {
   }
   localStorage.setItem(
     SESSION_KEY,
-    JSON.stringify({ id: user.id, fullName: user.fullName, email: user.email })
+    JSON.stringify({ id: user.id, fullName: user.fullName, email: user.email, avatar: user.avatar || '' })
   )
   return { success: true, user }
+}
+
+// Updates the signed-in user's name, email and avatar. Everything stays in
+// localStorage (session + the saved users list); there is no server involved.
+export function updateProfile({ fullName, email, avatar }) {
+  const session = readJSON(SESSION_KEY, null)
+  if (!session) return { success: false, message: 'Please log in again to edit your profile.' }
+  const name = String(fullName || '').trim()
+  const mail = String(email || '').trim()
+  if (!name) return { success: false, message: 'Please enter your name.' }
+  if (!/^\S+@\S+\.\S+$/.test(mail)) return { success: false, message: 'Please enter a valid email address.' }
+
+  const stored = readJSON(USERS_KEY, [])
+  const users = Array.isArray(stored) ? stored : []
+  const clash = users.some((u) => u && u.id !== session.id && typeof u.email === 'string' && u.email.toLowerCase() === mail.toLowerCase())
+  if (clash) return { success: false, message: 'Another account already uses this email.' }
+
+  const next = users.map((u) => (u && u.id === session.id ? { ...u, fullName: name, email: mail, avatar: avatar || '' } : u))
+  try {
+    localStorage.setItem(USERS_KEY, JSON.stringify(next))
+    const updated = { ...session, fullName: name, email: mail, avatar: avatar || '' }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(updated))
+    window.dispatchEvent(new Event('ledgerly:profile'))
+    return { success: true, user: updated }
+  } catch {
+    return { success: false, message: 'Could not save. The photo may be too large.' }
+  }
 }
 
 export function logoutUser() {

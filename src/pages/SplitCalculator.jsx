@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
+import AppTopbar from '../components/AppTopbar.jsx'
 import { addTransaction, getCurrentUser } from '../utils/storage.js'
 import { formatCurrency, formatLocalDate } from '../utils/calculations.js'
 import { calculateSettlement, customSharesMatchTotal, splitEqually } from '../utils/splitExpenses.js'
@@ -75,6 +76,7 @@ function SplitCalculator() {
     <div className="app-shell">
       <Sidebar user={user} />
       <main className="app-main">
+        <AppTopbar />
         <div className="app-header"><div><h1>Split expense</h1><p className="sub">Work out fair shares and settle up without moving money.</p></div></div>
         <div className="split-layout">
           <section className="panel split-input-panel">
